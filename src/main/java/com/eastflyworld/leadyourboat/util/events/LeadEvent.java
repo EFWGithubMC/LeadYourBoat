@@ -3,6 +3,7 @@ package com.eastflyworld.leadyourboat.util.events;
 import java.util.UUID;
 
 import com.eastflyworld.leadyourboat.LeadYourBoat;
+import com.eastflyworld.leadyourboat.util.BoatLeashActionMessage;
 import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
 
 import net.minecraft.entity.Entity;
@@ -31,50 +32,18 @@ public class LeadEvent {
         Entity target = event.getTarget();
         EntityPlayer player = event.getEntityPlayer();
         EnumHand hand = event.getHand();
-        ItemStack held = player.getHeldItem(hand);
 
         if (!(target instanceof EntityBoat) || !player.isSneaking()) {
             return;
         }
 
         EntityBoat boat = (EntityBoat) target;
-        UUID holderId = LeadYourBoat.getHolder(boat);
-        if (player.world.isRemote && holderId == null) {
-            holderId = LeadStateHandler.getHolder(boat.getUniqueID());
-        }
-
-        if (holderId != null && !holderId.equals(player.getUniqueID())) {
-            return;
-        }
-
-        if (holderId == null && (held.isEmpty() || held.getItem() != Items.LEAD)) {
-            return;
-        }
-
-        // SUCCESS prevents vanilla from continuing with boat boarding or lead item interaction.
+        // Always send the sneaking boat interaction to the server; it decides whether to attach or release.
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
         if (player.world.isRemote) {
-            return;
+            LeadYourBoat.NETWORK.sendToServer(new BoatLeashActionMessage(boat.getEntityId(), hand));
         }
-
-        if (holderId != null) {
-            boolean returnLead = LeadYourBoat.didConsumeLead(boat) && !player.capabilities.isCreativeMode;
-            LeadYourBoat.clearHolder(boat);
-            if (returnLead) {
-                boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
-            }
-            boat.playSound(SoundEvents.ENTITY_LEASHKNOT_BREAK, 1.0F, 1.0F);
-        } else {
-            boolean consumeLead = !player.capabilities.isCreativeMode;
-            LeadYourBoat.setHolder(boat, player.getUniqueID(), consumeLead);
-            if (consumeLead) {
-                held.shrink(1);
-            }
-            boat.playSound(SoundEvents.ENTITY_LEASHKNOT_PLACE, 1.0F, 1.0F);
-        }
-
-        LeadYourBoat.sync(boat);
     }
 
     @SubscribeEvent
@@ -128,7 +97,10 @@ public class LeadEvent {
 
     private static void detachBoat(EntityBoat boat, boolean playBreakSound) {
         boolean returnLead = LeadYourBoat.didConsumeLead(boat);
-        LeadYourBoat.clearHolder(boat);
+        if (!LeadYourBoat.clearHolder(boat)) {
+            return;
+        }
+
         if (returnLead) {
             boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
         }
