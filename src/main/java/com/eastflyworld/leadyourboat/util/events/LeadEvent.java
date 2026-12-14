@@ -4,14 +4,15 @@ import java.util.UUID;
 
 import com.eastflyworld.leadyourboat.LeadYourBoat;
 import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
-import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Items;
+import net.minecraft.init.SoundEvents;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
@@ -50,9 +51,14 @@ public class LeadEvent {
             return;
         }
 
-        // Consume the interaction on both sides so a sneaking click never boards the boat.
+        // SUCCESS prevents vanilla from continuing with boat boarding or lead item interaction.
+        event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
         if (player.world.isRemote) {
+            LeadStateHandler.update(
+                    boat.getUniqueID(),
+                    holderId == null ? player.getUniqueID() : null
+            );
             return;
         }
 
@@ -62,12 +68,14 @@ public class LeadEvent {
             if (returnLead) {
                 boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
             }
+            boat.playSound(SoundEvents.ENTITY_LEASHKNOT_BREAK, 1.0F, 1.0F);
         } else {
             boolean consumeLead = !player.capabilities.isCreativeMode;
             LeadYourBoat.setHolder(boat, player.getUniqueID(), consumeLead);
             if (consumeLead) {
                 held.shrink(1);
             }
+            boat.playSound(SoundEvents.ENTITY_LEASHKNOT_PLACE, 1.0F, 1.0F);
         }
 
         LeadYourBoat.sync(boat);
@@ -93,19 +101,10 @@ public class LeadEvent {
                 continue;
             }
 
-            if (sendPeriodicSync) {
-            	LeadYourBoat.sync(boat);
-            }
-
             EntityPlayerMP holder = ((WorldServer) world).getMinecraftServer()
                     .getPlayerList().getPlayerByUUID(holderId);
             if (holder == null || holder.dimension != boat.dimension) {
-                boolean returnLead = LeadYourBoat.didConsumeLead(boat);
-                LeadYourBoat.clearHolder(boat);
-                if (returnLead) {
-                    boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
-                }
-                LeadYourBoat.sync(boat);
+                detachBoat(boat, true);
                 continue;
             }
 
@@ -115,12 +114,7 @@ public class LeadEvent {
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
             if (distance > BREAK_DISTANCE) {
-                boolean returnLead = LeadYourBoat.didConsumeLead(boat);
-                LeadYourBoat.clearHolder(boat);
-                if (returnLead) {
-                    boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
-                }
-                LeadYourBoat.sync(boat);
+                detachBoat(boat, true);
             } else if (distance > SLACK_DISTANCE) {
                 double nx = dx / distance;
                 double ny = dy / distance;
@@ -129,7 +123,23 @@ public class LeadEvent {
                 boat.motionY += ny * Math.abs(ny) * 0.4D;
                 boat.motionZ += nz * Math.abs(nz) * 0.4D;
             }
+
+            if (sendPeriodicSync && LeadYourBoat.getHolder(boat) != null) {
+                LeadYourBoat.sync(boat);
+            }
         }
+    }
+
+    private static void detachBoat(EntityBoat boat, boolean playBreakSound) {
+        boolean returnLead = LeadYourBoat.didConsumeLead(boat);
+        LeadYourBoat.clearHolder(boat);
+        if (returnLead) {
+            boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
+        }
+        if (playBreakSound) {
+            boat.playSound(SoundEvents.ENTITY_LEASHKNOT_BREAK, 1.0F, 1.0F);
+        }
+        LeadYourBoat.sync(boat);
     }
 
     @SubscribeEvent
