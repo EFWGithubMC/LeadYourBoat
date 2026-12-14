@@ -9,14 +9,16 @@ public class LeadSyncMessage implements IMessage {
     private int dimension;
     private UUID boatId;
     private UUID holderId;
+    private long revision;
 
     public LeadSyncMessage() {
     }
 
-    public LeadSyncMessage(int dimension, UUID boatId, UUID holderId) {
+    public LeadSyncMessage(int dimension, UUID boatId, UUID holderId, long revision) {
         this.dimension = dimension;
         this.boatId = boatId;
         this.holderId = holderId;
+        this.revision = revision;
     }
 
     @Override
@@ -28,6 +30,7 @@ public class LeadSyncMessage implements IMessage {
         } else {
             holderId = null;
         }
+        revision = buf.readLong();
     }
 
     @Override
@@ -40,6 +43,7 @@ public class LeadSyncMessage implements IMessage {
             buf.writeLong(holderId.getMostSignificantBits());
             buf.writeLong(holderId.getLeastSignificantBits());
         }
+        buf.writeLong(revision);
     }
 
     public int getDimension() {
@@ -52,5 +56,9 @@ public class LeadSyncMessage implements IMessage {
 
     public UUID getHolderId() {
         return holderId;
+    }
+
+    public long getRevision() {
+        return revision;
     }
 }
