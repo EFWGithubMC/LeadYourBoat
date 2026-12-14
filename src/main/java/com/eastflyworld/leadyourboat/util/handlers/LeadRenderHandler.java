@@ -55,11 +55,6 @@ public class LeadRenderHandler {
                 continue;
             }
 
-            if (boat.getDistance(holder) > 10.0F) {
-                LeadStateHandler.update(boat.getUniqueID(), null);
-                continue;
-            }
-
             double holderYaw = interpolate(holder.prevRotationYaw, holder.rotationYaw, partialTicks * 0.5D)
                     * 0.01745329238474369D;
             double holderPitch = interpolate(holder.prevRotationPitch, holder.rotationPitch, partialTicks * 0.5D)

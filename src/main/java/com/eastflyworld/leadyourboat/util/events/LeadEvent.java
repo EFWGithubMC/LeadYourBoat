@@ -55,10 +55,6 @@ public class LeadEvent {
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
         if (player.world.isRemote) {
-            LeadStateHandler.update(
-                    boat.getUniqueID(),
-                    holderId == null ? player.getUniqueID() : null
-            );
             return;
         }
 

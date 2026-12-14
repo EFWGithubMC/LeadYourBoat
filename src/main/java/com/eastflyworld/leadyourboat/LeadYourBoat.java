@@ -30,6 +30,7 @@ public class LeadYourBoat {
 	
     private static final String HOLDER_KEY = MODID + ":holder";
     private static final String CONSUMED_LEAD_KEY = MODID + ":consumed_lead";
+    private static final String SYNC_REVISION_KEY = MODID + ":sync_revision";
     public static SimpleNetworkWrapper NETWORK;
 	
     @SidedProxy(
@@ -82,11 +83,15 @@ public class LeadYourBoat {
     }
 
     public static void sync(EntityBoat boat) {
+        NBTTagCompound data = boat.getEntityData();
+        long revision = data.getLong(SYNC_REVISION_KEY) + 1L;
+        data.setLong(SYNC_REVISION_KEY, revision);
         UUID holder = getHolder(boat);
         LeadSyncMessage message = new LeadSyncMessage(
                 boat.dimension,
                 boat.getUniqueID(),
-                holder
+                holder,
+                revision
         );
         for (net.minecraft.entity.player.EntityPlayer player : boat.world.playerEntities) {
             if (player instanceof net.minecraft.entity.player.EntityPlayerMP) {
