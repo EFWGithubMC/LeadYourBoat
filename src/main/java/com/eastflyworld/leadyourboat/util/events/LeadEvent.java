@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import com.eastflyworld.leadyourboat.LeadYourBoat;
 import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
+import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
@@ -31,28 +32,35 @@ public class LeadEvent {
         EnumHand hand = event.getHand();
         ItemStack held = player.getHeldItem(hand);
 
-        if (!(target instanceof EntityBoat)
-                || !player.isSneaking()
-                || held.isEmpty()
-                || held.getItem() != Items.LEAD) {
+        if (!(target instanceof EntityBoat) || !player.isSneaking()) {
             return;
         }
 
-        // Cancel on both sides so the boat does not mount the player or consume the interaction.
+        EntityBoat boat = (EntityBoat) target;
+        UUID holderId = LeadYourBoat.getHolder(boat);
+        if (player.world.isRemote && holderId == null) {
+            holderId = LeadStateHandler.getHolder(boat.getUniqueID());
+        }
+
+        if (holderId != null && !holderId.equals(player.getUniqueID())) {
+            return;
+        }
+
+        if (holderId == null && (held.isEmpty() || held.getItem() != Items.LEAD)) {
+            return;
+        }
+
+        // Consume the interaction on both sides so a sneaking click never boards the boat.
         event.setCanceled(true);
         if (player.world.isRemote) {
             return;
         }
 
-        EntityBoat boat = (EntityBoat) target;
-        if (LeadYourBoat.getHolder(boat) != null) {
-            boolean returnLead = LeadYourBoat.didConsumeLead(boat);
+        if (holderId != null) {
+            boolean returnLead = LeadYourBoat.didConsumeLead(boat) && !player.capabilities.isCreativeMode;
             LeadYourBoat.clearHolder(boat);
             if (returnLead) {
-                ItemStack returnedLead = new ItemStack(Items.LEAD);
-                if (!player.inventory.addItemStackToInventory(returnedLead)) {
-                    player.dropItem(returnedLead, false);
-                }
+                boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
             }
         } else {
             boolean consumeLead = !player.capabilities.isCreativeMode;
@@ -92,11 +100,17 @@ public class LeadEvent {
             EntityPlayerMP holder = ((WorldServer) world).getMinecraftServer()
                     .getPlayerList().getPlayerByUUID(holderId);
             if (holder == null || holder.dimension != boat.dimension) {
+                boolean returnLead = LeadYourBoat.didConsumeLead(boat);
+                LeadYourBoat.clearHolder(boat);
+                if (returnLead) {
+                    boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
+                }
+                LeadYourBoat.sync(boat);
                 continue;
             }
 
             double dx = holder.posX - boat.posX;
-            double dy = holder.posY + holder.getEyeHeight() * 0.5D - (boat.posY + 0.3D);
+            double dy = holder.posY - boat.posY;
             double dz = holder.posZ - boat.posZ;
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
@@ -108,8 +122,12 @@ public class LeadEvent {
                 }
                 LeadYourBoat.sync(boat);
             } else if (distance > SLACK_DISTANCE) {
-                double pull = Math.min(0.12D, (distance - SLACK_DISTANCE) * 0.035D);
-                boat.addVelocity(dx / distance * pull, dy / distance * pull, dz / distance * pull);
+                double nx = dx / distance;
+                double ny = dy / distance;
+                double nz = dz / distance;
+                boat.motionX += nx * Math.abs(nx) * 0.4D;
+                boat.motionY += ny * Math.abs(ny) * 0.4D;
+                boat.motionZ += nz * Math.abs(nz) * 0.4D;
             }
         }
     }
