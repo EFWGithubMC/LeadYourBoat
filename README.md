@@ -1,5 +1,5 @@
 # LeadYourBoat
-A Minecraft 1.12.2 Forge mod that makes boats leadable, using MixinBooter to add leash state and interaction handling to `Entity`.
+A Minecraft 1.12.2 Forge mod that makes boats leadable. Forge handles sneak-right-click interactions; MixinBooter adds leash NBT serialization hooks to `Entity`.
 
 Sneak-right-click a boat with a lead to attach it to yourself. Sneak-right-click
 your own leashed boat again with any item or an empty hand to release it. Boats

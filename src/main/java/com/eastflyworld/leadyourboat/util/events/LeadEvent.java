@@ -4,12 +4,30 @@ import com.eastflyworld.leadyourboat.LeadYourBoat;
 import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
+import net.minecraft.util.EnumActionResult;
+import net.minecraft.util.EnumHand;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 public class LeadEvent {
+    @SubscribeEvent
+    public void onBoatInteract(PlayerInteractEvent.EntityInteract event) {
+        if (!(event.getTarget() instanceof EntityBoat)
+                || !event.getEntityPlayer().isSneaking()
+                || event.getHand() != EnumHand.MAIN_HAND) {
+            return;
+        }
+
+        event.setCancellationResult(EnumActionResult.SUCCESS);
+        event.setCanceled(true);
+        if (!event.getEntityPlayer().world.isRemote) {
+            LeadYourBoat.toggleLeash((EntityBoat) event.getTarget(), event.getEntityPlayer(), event.getHand());
+        }
+    }
+
     @SubscribeEvent
     public void onWorldTick(TickEvent.WorldTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.world.isRemote) {
