@@ -9,11 +9,13 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Entity.class)
 public abstract class EntityLeashPersistenceMixin {
-    @Inject(method = "writeEntityToNBT", at = @At("TAIL"))
-    private void leadYourBoat$writeLeashData(NBTTagCompound compound, CallbackInfo callback) {
+    @Inject(method = "writeToNBT", at = @At("TAIL"))
+    private void leadYourBoat$writeLeashData(NBTTagCompound compound,
+                                              CallbackInfoReturnable<NBTTagCompound> callback) {
         Entity entity = (Entity) (Object) this;
         if (!(entity instanceof EntityBoat)) {
             return;
@@ -34,7 +36,7 @@ public abstract class EntityLeashPersistenceMixin {
         compound.setLong("LeadYourBoatSyncRevision", leashable.leadYourBoat$getSyncRevision());
     }
 
-    @Inject(method = "readEntityFromNBT", at = @At("TAIL"))
+    @Inject(method = "readFromNBT", at = @At("TAIL"))
     private void leadYourBoat$readLeashData(NBTTagCompound compound, CallbackInfo callback) {
         Entity entity = (Entity) (Object) this;
         if (!(entity instanceof EntityBoat)) {
