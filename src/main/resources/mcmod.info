@@ -2,13 +2,13 @@
 {
   "modid": "leadyourboat",
   "name": "Lead Your Boat",
-  "description": "Example placeholder mod.",
+  "description": "Adds leash interactions, tether physics, rendering, and save persistence to boats.",
   "version": "0.0.1",
   "mcversion": "1.12.2",
   "url": "",
   "updateUrl": "",
-  "authorList": ["ExampleDude"],
-  "credits": "The Forge and FML guys, for making this example",
+  "authorList": ["EastFlyWorld"],
+  "credits": "Built with Forge and MixinBooter.",
   "logoFile": "",
   "screenshots": [],
   "dependencies": []
