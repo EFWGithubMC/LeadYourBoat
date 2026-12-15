@@ -9,7 +9,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.WorldEvent;
@@ -38,45 +37,20 @@ public class LeadEvent {
         event.setCanceled(true);
         EntityBoat boat = (EntityBoat) target;
         if (event.getEntityPlayer().world.isRemote) {
-            return;
-        }
-
-        if (LeadYourBoat.getHolder(boat) == null) {
-            LeadYourBoat.toggleLeash(boat, event.getEntityPlayer(), event.getHand());
-        }
-    }
-
-    @SubscribeEvent
-    public void onLeashedBoatAttack(AttackEntityEvent event) {
-        if (!(event.getTarget() instanceof EntityBoat)) {
-            return;
-        }
-
-        EntityBoat boat = (EntityBoat) event.getTarget();
-        UUID holder;
-        if (event.getEntityPlayer().world.isRemote) {
-            if (LeadStateHandler.isDetachPending(boat.getUniqueID())) {
-                event.setCanceled(true);
-                return;
-            }
-            holder = LeadStateHandler.getHolder(boat.getUniqueID());
-        } else {
-            holder = LeadYourBoat.getHolder(boat);
-        }
-
-        if (holder == null || !holder.equals(event.getEntityPlayer().getUniqueID())) {
-            return;
-        }
-
-        event.setCanceled(true);
-        if (event.getEntityPlayer().world.isRemote) {
-            if (LeadStateHandler.requestDetach(boat.getUniqueID())) {
+            UUID clientHolder = LeadStateHandler.getHolder(boat.getUniqueID());
+            if (event.getEntityPlayer().getUniqueID().equals(clientHolder)
+                    && LeadStateHandler.requestDetach(boat.getUniqueID())) {
                 LeadYourBoat.NETWORK.sendToServer(new LeadDestroyerMessage(
                         boat.dimension,
                         boat.getEntityId(),
                         boat.getUniqueID()
                 ));
             }
+            return;
+        }
+
+        if (LeadYourBoat.getHolder(boat) == null) {
+            LeadYourBoat.toggleLeash(boat, event.getEntityPlayer(), event.getHand());
         }
     }
 
