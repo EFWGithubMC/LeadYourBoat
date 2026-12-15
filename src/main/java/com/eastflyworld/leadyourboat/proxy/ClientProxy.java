@@ -23,7 +23,7 @@ public class ClientProxy extends CommonProxy {
             public void run() {
                 if (Minecraft.getMinecraft().world != null
                         && Minecraft.getMinecraft().world.provider.getDimension() == message.getDimension()) {
-                    LeadStateHandler.update(message.getBoatId(), message.getHolderId());
+                    LeadStateHandler.update(message.getBoatId(), message.getHolderId(), message.getRevision());
                 }
             }
         });

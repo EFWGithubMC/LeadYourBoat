@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.eastflyworld.leadyourboat.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "mixins.leadyourboat.refmap.json",
+  "mixins": [
+    "EntityBoatMixin",
+    "EntityLeashPersistenceMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
