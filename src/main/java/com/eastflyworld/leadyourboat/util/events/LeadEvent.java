@@ -14,8 +14,17 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 public class LeadEvent {
     @SubscribeEvent
+    public void onBoatInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        handleBoatInteract(event, event.getTarget());
+    }
+
+    @SubscribeEvent
     public void onBoatInteract(PlayerInteractEvent.EntityInteract event) {
-        if (!(event.getTarget() instanceof EntityBoat)
+        handleBoatInteract(event, event.getTarget());
+    }
+
+    private void handleBoatInteract(PlayerInteractEvent event, Entity target) {
+        if (!(target instanceof EntityBoat)
                 || !event.getEntityPlayer().isSneaking()
                 || event.getHand() != EnumHand.MAIN_HAND) {
             return;
@@ -24,7 +33,7 @@ public class LeadEvent {
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
         if (!event.getEntityPlayer().world.isRemote) {
-            LeadYourBoat.toggleLeash((EntityBoat) event.getTarget(), event.getEntityPlayer(), event.getHand());
+            LeadYourBoat.toggleLeash((EntityBoat) target, event.getEntityPlayer(), event.getHand());
         }
     }
 
