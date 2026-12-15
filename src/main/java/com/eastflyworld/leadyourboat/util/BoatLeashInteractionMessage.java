@@ -5,15 +5,15 @@ import java.util.UUID;
 import io.netty.buffer.ByteBuf;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 
-public class LeadDestroyerMessage implements IMessage {
+public class BoatLeashInteractionMessage implements IMessage {
     private int dimension;
     private int entityId;
     private UUID boatId;
 
-    public LeadDestroyerMessage() {
+    public BoatLeashInteractionMessage() {
     }
 
-    public LeadDestroyerMessage(int dimension, int entityId, UUID boatId) {
+    public BoatLeashInteractionMessage(int dimension, int entityId, UUID boatId) {
         this.dimension = dimension;
         this.entityId = entityId;
         this.boatId = boatId;

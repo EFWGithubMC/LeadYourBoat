@@ -1,7 +1,7 @@
 package com.eastflyworld.leadyourboat.util.handlers;
 
 import com.eastflyworld.leadyourboat.LeadYourBoat;
-import com.eastflyworld.leadyourboat.util.LeadDestroyerMessage;
+import com.eastflyworld.leadyourboat.util.BoatLeashInteractionMessage;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -9,9 +9,10 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
-public class LeadDestroyerHandler implements IMessageHandler<LeadDestroyerMessage, IMessage> {
+public class BoatLeashInteractionHandler
+        implements IMessageHandler<BoatLeashInteractionMessage, IMessage> {
     @Override
-    public IMessage onMessage(final LeadDestroyerMessage message, final MessageContext context) {
+    public IMessage onMessage(final BoatLeashInteractionMessage message, final MessageContext context) {
         final EntityPlayerMP player = context.getServerHandler().player;
         player.getServerWorld().addScheduledTask(new Runnable() {
             @Override
@@ -30,13 +31,12 @@ public class LeadDestroyerHandler implements IMessageHandler<LeadDestroyerMessag
                 if (!player.isEntityAlive()
                         || player.dimension != message.getDimension()
                         || !player.isSneaking()
-                        || player.getDistanceSq(boat) > 64.0D
-                        || !LeadYourBoat.beginDetach(boat, player)) {
+                        || player.getDistanceSq(boat) > 64.0D) {
                     LeadYourBoat.sync(boat);
                     return;
                 }
 
-                if (!LeadYourBoat.destroyLeash(boat, player)) {
+                if (!LeadYourBoat.interactWithBoat(boat, player)) {
                     LeadYourBoat.sync(boat);
                 }
             }

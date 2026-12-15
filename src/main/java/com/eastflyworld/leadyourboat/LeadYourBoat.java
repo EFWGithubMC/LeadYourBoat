@@ -1,15 +1,12 @@
 package com.eastflyworld.leadyourboat;
 
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
 import java.util.UUID;
 
 import com.eastflyworld.leadyourboat.proxy.CommonProxy;
+import com.eastflyworld.leadyourboat.util.BoatLeashInteractionMessage;
 import com.eastflyworld.leadyourboat.util.LeadSyncMessage;
-import com.eastflyworld.leadyourboat.util.LeadDestroyerMessage;
 import com.eastflyworld.leadyourboat.util.events.LeadEvent;
-import com.eastflyworld.leadyourboat.util.handlers.LeadDestroyerHandler;
+import com.eastflyworld.leadyourboat.util.handlers.BoatLeashInteractionHandler;
 import com.eastflyworld.leadyourboat.util.handlers.LeadSyncHandler;
 
 import net.minecraft.entity.item.EntityBoat;
@@ -20,12 +17,12 @@ import net.minecraft.init.SoundEvents;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumHand;
-import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.Mod.EventHandler;
 import net.minecraftforge.fml.common.SidedProxy;
+import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
@@ -49,8 +46,6 @@ public class LeadYourBoat {
 	private static final String HOLDER_KEY = MODID + ":holder";
 	private static final String CONSUMED_LEAD_KEY = MODID + ":consumed_lead";
 	private static final String SYNC_REVISION_KEY = MODID + ":sync_revision";
-	private static final Map<UUID, PendingDetach> PENDING_DETACH =
-	        new HashMap<UUID, PendingDetach>();
     public static SimpleNetworkWrapper NETWORK;
 	
     @SidedProxy(
@@ -63,9 +58,16 @@ public class LeadYourBoat {
 	public void preInit(FMLPreInitializationEvent event) {
         NETWORK = NetworkRegistry.INSTANCE.newSimpleChannel(MODID);
         NETWORK.registerMessage(LeadSyncHandler.class, LeadSyncMessage.class, 0, Side.CLIENT);
-        NETWORK.registerMessage(LeadDestroyerHandler.class, LeadDestroyerMessage.class, 1, Side.SERVER);
+        NETWORK.registerMessage(
+                BoatLeashInteractionHandler.class,
+                BoatLeashInteractionMessage.class,
+                1,
+                Side.SERVER
+        );
 
-        MinecraftForge.EVENT_BUS.register(new LeadEvent());
+        LeadEvent leadEvent = new LeadEvent();
+        MinecraftForge.EVENT_BUS.register(leadEvent);
+        FMLCommonHandler.instance().bus().register(leadEvent);
         proxy.preInit();
 	}
 	
@@ -140,8 +142,7 @@ public class LeadYourBoat {
                 || hand != EnumHand.MAIN_HAND
                 || !player.isEntityAlive()
                 || player.world != boat.world
-                || getHolder(boat) != null
-                || isDetachPending(boat)) {
+                || getHolder(boat) != null) {
             return false;
         }
 
@@ -160,47 +161,22 @@ public class LeadYourBoat {
         return true;
     }
 
-    public static boolean beginDetach(EntityBoat boat, EntityPlayer player) {
+    public static boolean interactWithBoat(EntityBoat boat, EntityPlayer player) {
         UUID holder = getHolder(boat);
-        if (!player.isSneaking()
-                || !player.isEntityAlive()
-                || player.world != boat.world
-                || player.getDistanceSq(boat) > 64.0D
-                || holder == null
-                || !player.getUniqueID().equals(holder)
-                || isDetachPending(boat)) {
-            return false;
+        if (holder == null) {
+            return attachLeash(boat, player, EnumHand.MAIN_HAND);
         }
+        return holder.equals(player.getUniqueID()) && destroyLeash(boat, player);
+    }
 
-        PENDING_DETACH.put(boat.getUniqueID(), new PendingDetach(
+    public static void syncTo(EntityBoat boat, EntityPlayerMP player) {
+        NBTTagCompound data = boat.getEntityData();
+        NETWORK.sendTo(new LeadSyncMessage(
                 boat.dimension,
-                boat.world.getTotalWorldTime() + 2L
-        ));
-        return true;
-    }
-
-    public static boolean isDetachPending(EntityBoat boat) {
-        PendingDetach pending = PENDING_DETACH.get(boat.getUniqueID());
-        if (pending == null) {
-            return false;
-        }
-        if (pending.dimension != boat.dimension
-                || boat.world.getTotalWorldTime() >= pending.expiresAt) {
-            PENDING_DETACH.remove(boat.getUniqueID());
-            return false;
-        }
-        return true;
-    }
-
-    public static void clearExpiredDetachRequests(World world) {
-        Iterator<Map.Entry<UUID, PendingDetach>> iterator = PENDING_DETACH.entrySet().iterator();
-        while (iterator.hasNext()) {
-            PendingDetach pending = iterator.next().getValue();
-            if (pending.dimension == world.provider.getDimension()
-                    && world.getTotalWorldTime() >= pending.expiresAt) {
-                iterator.remove();
-            }
-        }
+                boat.getUniqueID(),
+                getHolder(boat),
+                data.getLong(SYNC_REVISION_KEY)
+        ), player);
     }
 
     public static void tickLeash(EntityBoat boat) {
@@ -211,7 +187,10 @@ public class LeadYourBoat {
 
         EntityPlayerMP holder = ((WorldServer) boat.world).getMinecraftServer()
                 .getPlayerList().getPlayerByUUID(holderId);
-        if (holder == null || holder.dimension != boat.dimension) {
+        if (holder == null) {
+            return;
+        }
+        if (holder.dimension != boat.dimension) {
             breakLeash(boat);
             return;
         }
@@ -272,13 +251,4 @@ public class LeadYourBoat {
         }
     }
 
-    private static final class PendingDetach {
-        private final int dimension;
-        private final long expiresAt;
-
-        private PendingDetach(int dimension, long expiresAt) {
-            this.dimension = dimension;
-            this.expiresAt = expiresAt;
-        }
-    }
 }

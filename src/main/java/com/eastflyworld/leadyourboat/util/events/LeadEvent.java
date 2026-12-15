@@ -1,17 +1,16 @@
 package com.eastflyworld.leadyourboat.util.events;
 
-import java.util.UUID;
-
 import com.eastflyworld.leadyourboat.LeadYourBoat;
-import com.eastflyworld.leadyourboat.util.LeadDestroyerMessage;
+import com.eastflyworld.leadyourboat.util.BoatLeashInteractionMessage;
 import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
-import net.minecraft.init.Items;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -35,41 +34,14 @@ public class LeadEvent {
         }
 
         EntityBoat boat = (EntityBoat) target;
-        if (event.getEntityPlayer().world.isRemote) {
-            if (LeadStateHandler.isDetachPending(boat.getUniqueID())) {
-                cancelInteraction(event);
-                return;
-            }
-
-            UUID clientHolder = LeadStateHandler.getHolder(boat.getUniqueID());
-            if (clientHolder != null) {
-                if (event.getEntityPlayer().getUniqueID().equals(clientHolder)
-                        && LeadStateHandler.requestDetach(boat.getUniqueID())) {
-                    LeadYourBoat.NETWORK.sendToServer(new LeadDestroyerMessage(
-                            boat.dimension,
-                            boat.getEntityId(),
-                            boat.getUniqueID()
-                    ));
-                }
-                cancelInteraction(event);
-            } else if (LeadStateHandler.canRequestAttach(boat.getUniqueID())
-                    && !event.getEntityPlayer().getHeldItem(event.getHand()).isEmpty()
-                    && event.getEntityPlayer().getHeldItem(event.getHand()).getItem()
-                            == Items.LEAD) {
-                cancelInteraction(event);
-            }
-            return;
-        }
-
-        UUID holder = LeadYourBoat.getHolder(boat);
-        if (LeadYourBoat.isDetachPending(boat)) {
-            cancelInteraction(event);
-        } else if (holder == null) {
-            if (LeadYourBoat.attachLeash(boat, event.getEntityPlayer(), event.getHand())) {
-                cancelInteraction(event);
-            }
-        } else if (holder.equals(event.getEntityPlayer().getUniqueID())) {
-            cancelInteraction(event);
+        cancelInteraction(event);
+        if (event.getEntityPlayer().world.isRemote
+                && LeadStateHandler.requestInteraction(boat.getUniqueID())) {
+            LeadYourBoat.NETWORK.sendToServer(new BoatLeashInteractionMessage(
+                    boat.dimension,
+                    boat.getEntityId(),
+                    boat.getUniqueID()
+            ));
         }
     }
 
@@ -89,7 +61,6 @@ public class LeadEvent {
                 LeadYourBoat.tickLeash((EntityBoat) entity);
             }
         }
-        LeadYourBoat.clearExpiredDetachRequests(event.world);
     }
 
     @SubscribeEvent
@@ -108,6 +79,41 @@ public class LeadEvent {
     public void onWorldUnload(WorldEvent.Unload event) {
         if (event.getWorld().isRemote) {
             LeadStateHandler.clear();
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlayerLoggedIn(
+            net.minecraftforge.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.player instanceof EntityPlayerMP) {
+            syncLoadedBoats((EntityPlayerMP) event.player);
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlayerChangedDimension(
+            net.minecraftforge.fml.common.gameevent.PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.player instanceof EntityPlayerMP) {
+            syncLoadedBoats((EntityPlayerMP) event.player);
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlayerStartTracking(PlayerEvent.StartTracking event) {
+        if (event.getTarget() instanceof EntityBoat
+                && event.getEntityPlayer() instanceof EntityPlayerMP) {
+            LeadYourBoat.syncTo(
+                    (EntityBoat) event.getTarget(),
+                    (EntityPlayerMP) event.getEntityPlayer()
+            );
+        }
+    }
+
+    private static void syncLoadedBoats(EntityPlayerMP player) {
+        for (Entity entity : player.world.loadedEntityList) {
+            if (entity instanceof EntityBoat) {
+                LeadYourBoat.syncTo((EntityBoat) entity, player);
+            }
         }
     }
 }
