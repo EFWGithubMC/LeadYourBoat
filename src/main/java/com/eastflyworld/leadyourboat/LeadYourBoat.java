@@ -1,5 +1,8 @@
 package com.eastflyworld.leadyourboat;
 
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.UUID;
 
 import com.eastflyworld.leadyourboat.proxy.CommonProxy;
@@ -17,6 +20,7 @@ import net.minecraft.init.SoundEvents;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumHand;
+import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
@@ -45,6 +49,8 @@ public class LeadYourBoat {
 	private static final String HOLDER_KEY = MODID + ":holder";
 	private static final String CONSUMED_LEAD_KEY = MODID + ":consumed_lead";
 	private static final String SYNC_REVISION_KEY = MODID + ":sync_revision";
+	private static final Map<UUID, PendingDetach> PENDING_DETACH =
+	        new HashMap<UUID, PendingDetach>();
     public static SimpleNetworkWrapper NETWORK;
 	
     @SidedProxy(
@@ -103,7 +109,12 @@ public class LeadYourBoat {
 
     public static boolean destroyLeash(EntityBoat boat, EntityPlayer player) {
         UUID holder = getHolder(boat);
-        if (holder == null || !holder.equals(player.getUniqueID())) {
+        if (!player.isSneaking()
+                || !player.isEntityAlive()
+                || player.world != boat.world
+                || player.getDistanceSq(boat) > 64.0D
+                || holder == null
+                || !holder.equals(player.getUniqueID())) {
             return false;
         }
 
@@ -124,26 +135,72 @@ public class LeadYourBoat {
         return true;
     }
 
-    public static boolean toggleLeash(EntityBoat boat, EntityPlayer player, EnumHand hand) {
-        UUID holder = getHolder(boat);
-        if (holder == null) {
-            ItemStack held = player.getHeldItem(hand);
-            if (held.isEmpty() || held.getItem() != Items.LEAD) {
-                return false;
-            }
-
-            boolean consumeLead = !player.capabilities.isCreativeMode;
-            setHolder(boat, player.getUniqueID(), consumeLead);
-            if (consumeLead) {
-                held.shrink(1);
-            }
-            boat.playSound(SoundEvents.ENTITY_LEASHKNOT_PLACE, 1.0F, 1.0F);
-        } else {
-            return destroyLeash(boat, player);
+    public static boolean attachLeash(EntityBoat boat, EntityPlayer player, EnumHand hand) {
+        if (!player.isSneaking()
+                || hand != EnumHand.MAIN_HAND
+                || !player.isEntityAlive()
+                || player.world != boat.world
+                || getHolder(boat) != null
+                || isDetachPending(boat)) {
+            return false;
         }
 
+        ItemStack held = player.getHeldItem(hand);
+        if (held.isEmpty() || held.getItem() != Items.LEAD) {
+            return false;
+        }
+
+        boolean consumeLead = !player.capabilities.isCreativeMode;
+        setHolder(boat, player.getUniqueID(), consumeLead);
+        if (consumeLead) {
+            held.shrink(1);
+        }
+        boat.playSound(SoundEvents.ENTITY_LEASHKNOT_PLACE, 1.0F, 1.0F);
         sync(boat);
         return true;
+    }
+
+    public static boolean beginDetach(EntityBoat boat, EntityPlayer player) {
+        UUID holder = getHolder(boat);
+        if (!player.isSneaking()
+                || !player.isEntityAlive()
+                || player.world != boat.world
+                || player.getDistanceSq(boat) > 64.0D
+                || holder == null
+                || !player.getUniqueID().equals(holder)
+                || isDetachPending(boat)) {
+            return false;
+        }
+
+        PENDING_DETACH.put(boat.getUniqueID(), new PendingDetach(
+                boat.dimension,
+                boat.world.getTotalWorldTime() + 2L
+        ));
+        return true;
+    }
+
+    public static boolean isDetachPending(EntityBoat boat) {
+        PendingDetach pending = PENDING_DETACH.get(boat.getUniqueID());
+        if (pending == null) {
+            return false;
+        }
+        if (pending.dimension != boat.dimension
+                || boat.world.getTotalWorldTime() >= pending.expiresAt) {
+            PENDING_DETACH.remove(boat.getUniqueID());
+            return false;
+        }
+        return true;
+    }
+
+    public static void clearExpiredDetachRequests(World world) {
+        Iterator<Map.Entry<UUID, PendingDetach>> iterator = PENDING_DETACH.entrySet().iterator();
+        while (iterator.hasNext()) {
+            PendingDetach pending = iterator.next().getValue();
+            if (pending.dimension == world.provider.getDimension()
+                    && world.getTotalWorldTime() >= pending.expiresAt) {
+                iterator.remove();
+            }
+        }
     }
 
     public static void tickLeash(EntityBoat boat) {
@@ -212,6 +269,16 @@ public class LeadYourBoat {
             if (player instanceof net.minecraft.entity.player.EntityPlayerMP) {
                 NETWORK.sendTo(message, (net.minecraft.entity.player.EntityPlayerMP) player);
             }
+        }
+    }
+
+    private static final class PendingDetach {
+        private final int dimension;
+        private final long expiresAt;
+
+        private PendingDetach(int dimension, long expiresAt) {
+            this.dimension = dimension;
+            this.expiresAt = expiresAt;
         }
     }
 }

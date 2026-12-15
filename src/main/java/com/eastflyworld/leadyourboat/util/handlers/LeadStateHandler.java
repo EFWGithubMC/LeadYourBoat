@@ -44,6 +44,15 @@ public final class LeadStateHandler {
         return true;
     }
 
+    public static boolean canRequestAttach(UUID boatId) {
+        return !isDetachPending(boatId)
+                && (LEASHES.get(boatId) == null || LEASHES.get(boatId).holderId == null);
+    }
+
+    public static boolean isDetachPending(UUID boatId) {
+        return PENDING_DETACH.containsKey(boatId);
+    }
+
     public static void clear() {
         LEASHES.clear();
         PENDING_DETACH.clear();

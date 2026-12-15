@@ -7,6 +7,7 @@ import com.eastflyworld.leadyourboat.util.LeadDestroyerMessage;
 import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
+import net.minecraft.init.Items;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
@@ -33,25 +34,48 @@ public class LeadEvent {
             return;
         }
 
-        event.setCancellationResult(EnumActionResult.SUCCESS);
-        event.setCanceled(true);
         EntityBoat boat = (EntityBoat) target;
         if (event.getEntityPlayer().world.isRemote) {
+            if (LeadStateHandler.isDetachPending(boat.getUniqueID())) {
+                cancelInteraction(event);
+                return;
+            }
+
             UUID clientHolder = LeadStateHandler.getHolder(boat.getUniqueID());
-            if (event.getEntityPlayer().getUniqueID().equals(clientHolder)
-                    && LeadStateHandler.requestDetach(boat.getUniqueID())) {
-                LeadYourBoat.NETWORK.sendToServer(new LeadDestroyerMessage(
-                        boat.dimension,
-                        boat.getEntityId(),
-                        boat.getUniqueID()
-                ));
+            if (clientHolder != null) {
+                if (event.getEntityPlayer().getUniqueID().equals(clientHolder)
+                        && LeadStateHandler.requestDetach(boat.getUniqueID())) {
+                    LeadYourBoat.NETWORK.sendToServer(new LeadDestroyerMessage(
+                            boat.dimension,
+                            boat.getEntityId(),
+                            boat.getUniqueID()
+                    ));
+                }
+                cancelInteraction(event);
+            } else if (LeadStateHandler.canRequestAttach(boat.getUniqueID())
+                    && !event.getEntityPlayer().getHeldItem(event.getHand()).isEmpty()
+                    && event.getEntityPlayer().getHeldItem(event.getHand()).getItem()
+                            == Items.LEAD) {
+                cancelInteraction(event);
             }
             return;
         }
 
-        if (LeadYourBoat.getHolder(boat) == null) {
-            LeadYourBoat.toggleLeash(boat, event.getEntityPlayer(), event.getHand());
+        UUID holder = LeadYourBoat.getHolder(boat);
+        if (LeadYourBoat.isDetachPending(boat)) {
+            cancelInteraction(event);
+        } else if (holder == null) {
+            if (LeadYourBoat.attachLeash(boat, event.getEntityPlayer(), event.getHand())) {
+                cancelInteraction(event);
+            }
+        } else if (holder.equals(event.getEntityPlayer().getUniqueID())) {
+            cancelInteraction(event);
         }
+    }
+
+    private static void cancelInteraction(PlayerInteractEvent event) {
+        event.setCancellationResult(EnumActionResult.SUCCESS);
+        event.setCanceled(true);
     }
 
     @SubscribeEvent
@@ -65,6 +89,7 @@ public class LeadEvent {
                 LeadYourBoat.tickLeash((EntityBoat) entity);
             }
         }
+        LeadYourBoat.clearExpiredDetachRequests(event.world);
     }
 
     @SubscribeEvent

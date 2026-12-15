@@ -16,12 +16,6 @@ public class LeadDestroyerHandler implements IMessageHandler<LeadDestroyerMessag
         player.getServerWorld().addScheduledTask(new Runnable() {
             @Override
             public void run() {
-                if (!player.isEntityAlive()
-                        || player.dimension != message.getDimension()
-                        || !player.isSneaking()) {
-                    return;
-                }
-
                 Entity entity = player.world.getEntityByID(message.getEntityId());
                 if (!(entity instanceof EntityBoat)) {
                     return;
@@ -29,7 +23,16 @@ public class LeadDestroyerHandler implements IMessageHandler<LeadDestroyerMessag
 
                 EntityBoat boat = (EntityBoat) entity;
                 if (!boat.getUniqueID().equals(message.getBoatId())
-                        || player.getDistanceSq(boat) > 64.0D) {
+                        || boat.dimension != message.getDimension()) {
+                    return;
+                }
+
+                if (!player.isEntityAlive()
+                        || player.dimension != message.getDimension()
+                        || !player.isSneaking()
+                        || player.getDistanceSq(boat) > 64.0D
+                        || !LeadYourBoat.beginDetach(boat, player)) {
+                    LeadYourBoat.sync(boat);
                     return;
                 }
 
