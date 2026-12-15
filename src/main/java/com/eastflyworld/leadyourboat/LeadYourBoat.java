@@ -2,7 +2,6 @@ package com.eastflyworld.leadyourboat;
 
 import java.util.UUID;
 
-import com.eastflyworld.leadyourboat.api.ILeashableBoat;
 import com.eastflyworld.leadyourboat.proxy.CommonProxy;
 import com.eastflyworld.leadyourboat.util.LeadSyncMessage;
 import com.eastflyworld.leadyourboat.util.events.LeadEvent;
@@ -14,6 +13,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Items;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumHand;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.MinecraftForge;
@@ -40,6 +40,9 @@ public class LeadYourBoat {
 	public static final String NAME = "Lead Your Boat";
 	public static final String VERSION = "0.0.1";
 	
+	private static final String HOLDER_KEY = MODID + ":holder";
+	private static final String CONSUMED_LEAD_KEY = MODID + ":consumed_lead";
+	private static final String SYNC_REVISION_KEY = MODID + ":sync_revision";
     public static SimpleNetworkWrapper NETWORK;
 	
     @SidedProxy(
@@ -73,24 +76,25 @@ public class LeadYourBoat {
 	}
 	
     public static UUID getHolder(EntityBoat boat) {
-        return ((ILeashableBoat) (Object) boat).leadYourBoat$getHolder();
+        NBTTagCompound data = boat.getEntityData();
+        return data.hasUniqueId(HOLDER_KEY) ? data.getUniqueId(HOLDER_KEY) : null;
     }
 
     public static void setHolder(EntityBoat boat, UUID holder, boolean consumedLead) {
-        ILeashableBoat leashable = (ILeashableBoat) (Object) boat;
-        leashable.leadYourBoat$setHolder(holder);
-        leashable.leadYourBoat$setConsumedLead(consumedLead);
+        NBTTagCompound data = boat.getEntityData();
+        data.setUniqueId(HOLDER_KEY, holder);
+        data.setBoolean(CONSUMED_LEAD_KEY, consumedLead);
     }
 
     public static boolean didConsumeLead(EntityBoat boat) {
-        return ((ILeashableBoat) (Object) boat).leadYourBoat$didConsumeLead();
+        return boat.getEntityData().getBoolean(CONSUMED_LEAD_KEY);
     }
 
     public static boolean clearHolder(EntityBoat boat) {
         boolean wasLeashed = getHolder(boat) != null;
-        ILeashableBoat leashable = (ILeashableBoat) (Object) boat;
-        leashable.leadYourBoat$setHolder(null);
-        leashable.leadYourBoat$setConsumedLead(false);
+        NBTTagCompound data = boat.getEntityData();
+        data.removeTag(HOLDER_KEY);
+        data.removeTag(CONSUMED_LEAD_KEY);
         return wasLeashed;
     }
 
@@ -176,7 +180,9 @@ public class LeadYourBoat {
     }
 
     public static void sync(EntityBoat boat) {
-        long revision = ((ILeashableBoat) (Object) boat).leadYourBoat$incrementSyncRevision();
+        NBTTagCompound data = boat.getEntityData();
+        long revision = data.getLong(SYNC_REVISION_KEY) + 1L;
+        data.setLong(SYNC_REVISION_KEY, revision);
         UUID holder = getHolder(boat);
         LeadSyncMessage message = new LeadSyncMessage(
                 boat.dimension,
