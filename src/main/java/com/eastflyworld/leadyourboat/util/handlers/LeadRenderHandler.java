@@ -2,8 +2,6 @@ package com.eastflyworld.leadyourboat.util.handlers;
 
 import java.util.UUID;
 
-import org.lwjgl.opengl.GL11;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
@@ -12,7 +10,6 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
@@ -20,6 +17,10 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 @SideOnly(Side.CLIENT)
 public class LeadRenderHandler {
+    private static double interpolate(double start, double end, double partialTicks) {
+        return start + (end - start) * partialTicks;
+    }
+
     @SubscribeEvent
     public void onRenderWorldLast(RenderWorldLastEvent event) {
         Minecraft minecraft = Minecraft.getMinecraft();
@@ -27,15 +28,16 @@ public class LeadRenderHandler {
             return;
         }
 
+        double partialTicks = event.getPartialTicks();
+        double cameraX = minecraft.getRenderManager().viewerPosX;
+        double cameraY = minecraft.getRenderManager().viewerPosY;
+        double cameraZ = minecraft.getRenderManager().viewerPosZ;
         Tessellator tessellator = Tessellator.getInstance();
         BufferBuilder buffer = tessellator.getBuffer();
-        boolean drawing = false;
 
-        GlStateManager.pushMatrix();
         GlStateManager.disableTexture2D();
         GlStateManager.disableLighting();
-        GlStateManager.enableBlend();
-        GL11.glLineWidth(2.0F);
+        GlStateManager.disableCull();
 
         for (Entity entity : minecraft.world.loadedEntityList) {
             if (!(entity instanceof EntityBoat)) {
@@ -53,42 +55,82 @@ public class LeadRenderHandler {
                 continue;
             }
 
-            if (!drawing) {
-                buffer.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-                drawing = true;
-            }
+            double holderYaw = interpolate(holder.prevRotationYaw, holder.rotationYaw, partialTicks * 0.5D)
+                    * 0.01745329238474369D;
+            double holderPitch = interpolate(holder.prevRotationPitch, holder.rotationPitch, partialTicks * 0.5D)
+                    * 0.01745329238474369D;
+            double holderCosYaw = Math.cos(holderYaw);
+            double holderSinYaw = Math.sin(holderYaw);
+            double holderSinPitch = Math.sin(holderPitch);
+            double holderCosPitch = Math.cos(holderPitch);
 
-            double partialTicks = event.getPartialTicks();
-            Vec3d from = new Vec3d(
-                    holder.lastTickPosX + (holder.posX - holder.lastTickPosX) * partialTicks,
-                    holder.lastTickPosY + (holder.posY - holder.lastTickPosY) * partialTicks + holder.getEyeHeight() * 0.5D,
-                    holder.lastTickPosZ + (holder.posZ - holder.lastTickPosZ) * partialTicks
-            );
-            Vec3d to = new Vec3d(
-                    boat.lastTickPosX + (boat.posX - boat.lastTickPosX) * partialTicks,
-                    boat.lastTickPosY + (boat.posY - boat.lastTickPosY) * partialTicks + 0.3D,
-                    boat.lastTickPosZ + (boat.posZ - boat.lastTickPosZ) * partialTicks
-            );
-            double cameraX = minecraft.getRenderManager().viewerPosX;
-            double cameraY = minecraft.getRenderManager().viewerPosY;
-            double cameraZ = minecraft.getRenderManager().viewerPosZ;
+            double holderX = interpolate(holder.prevPosX, holder.posX, partialTicks)
+                    - holderCosYaw * 0.7D - holderSinYaw * 0.5D * holderCosPitch;
+            double holderY = interpolate(
+                    holder.prevPosY + holder.getEyeHeight() * 0.7D,
+                    holder.posY + holder.getEyeHeight() * 0.7D,
+                    partialTicks
+            ) - holderSinPitch * 0.5D - 0.25D;
+            double holderZ = interpolate(holder.prevPosZ, holder.posZ, partialTicks)
+                    - holderSinYaw * 0.7D + holderCosYaw * 0.5D * holderCosPitch;
 
-            addVertex(buffer, from.x - cameraX, from.y - cameraY, from.z - cameraZ);
-            addVertex(buffer, to.x - cameraX, to.y - cameraY, to.z - cameraZ);
+            double boatYaw = interpolate(boat.prevRotationYaw, boat.rotationYaw, partialTicks)
+                    * 0.01745329238474369D + Math.PI / 2.0D;
+            double boatOffsetX = Math.cos(boatYaw) * boat.width * 0.4D;
+            double boatOffsetZ = Math.sin(boatYaw) * boat.width * 0.4D;
+            double x = interpolate(boat.prevPosX, boat.posX, partialTicks) + boatOffsetX - cameraX;
+            double y = interpolate(boat.prevPosY, boat.posY, partialTicks)
+                    - (1.6D - boat.height) * 0.5D - cameraY;
+            double z = interpolate(boat.prevPosZ, boat.posZ, partialTicks) + boatOffsetZ - cameraZ;
+
+            double dx = holderX - (x + cameraX);
+            double dy = holderY - (y + cameraY);
+            double dz = holderZ - (z + cameraZ);
+
+            drawVanillaLeash(tessellator, buffer, x, y, z, dx, dy, dz);
         }
 
-        if (drawing) {
-            tessellator.draw();
-        }
-
-        GL11.glLineWidth(1.0F);
-        GlStateManager.disableBlend();
+        GlStateManager.enableCull();
         GlStateManager.enableLighting();
         GlStateManager.enableTexture2D();
-        GlStateManager.popMatrix();
     }
 
-    private static void addVertex(BufferBuilder buffer, double x, double y, double z) {
-        buffer.pos(x, y, z).color(0.72F, 0.62F, 0.42F, 1.0F).endVertex();
+    private static void drawVanillaLeash(Tessellator tessellator, BufferBuilder buffer,
+                                         double x, double y, double z,
+                                         double dx, double dy, double dz) {
+        for (int pass = 0; pass < 2; pass++) {
+            buffer.begin(5, DefaultVertexFormats.POSITION_COLOR);
+
+            for (int segment = 0; segment <= 24; segment++) {
+                float red = 0.5F;
+                float green = 0.4F;
+                float blue = 0.3F;
+
+                if (segment % 2 == 0) {
+                    red *= 0.7F;
+                    green *= 0.7F;
+                    blue *= 0.7F;
+                }
+
+                double progress = segment / 24.0D;
+                double ropeX = x + dx * progress;
+                double ropeY = y + dy * (progress * progress + progress) * 0.5D
+                        + (24.0D - segment) / 18.0D + 0.125D;
+                double ropeZ = z + dz * progress;
+
+                if (pass == 0) {
+                    buffer.pos(ropeX, ropeY, ropeZ).color(red, green, blue, 1.0F).endVertex();
+                    buffer.pos(ropeX + 0.025D, ropeY + 0.025D, ropeZ)
+                            .color(red, green, blue, 1.0F).endVertex();
+                } else {
+                    buffer.pos(ropeX, ropeY + 0.025D, ropeZ)
+                            .color(red, green, blue, 1.0F).endVertex();
+                    buffer.pos(ropeX + 0.025D, ropeY, ropeZ + 0.025D)
+                            .color(red, green, blue, 1.0F).endVertex();
+                }
+            }
+
+            tessellator.draw();
+        }
     }
 }

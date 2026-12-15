@@ -1,6 +1,8 @@
 package com.eastflyworld.leadyourboat.util.events;
 
+import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 import com.eastflyworld.leadyourboat.LeadYourBoat;
 import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
@@ -10,8 +12,9 @@ import net.minecraft.entity.item.EntityBoat;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Items;
+import net.minecraft.init.SoundEvents;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.EnumHand;
+import net.minecraft.util.EnumActionResult;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
@@ -23,46 +26,51 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 public class LeadEvent {
     private static final double SLACK_DISTANCE = 6.0D;
     private static final double BREAK_DISTANCE = 10.0D;
+    private static final long DUPLICATE_INTERACTION_TICKS = 3L;
+    private static final Map<EntityPlayer, LastBoatInteraction> LAST_INTERACTIONS =
+            new WeakHashMap<EntityPlayer, LastBoatInteraction>();
 
     @SubscribeEvent
     public void onBoatInteract(PlayerInteractEvent.EntityInteract event) {
         Entity target = event.getTarget();
         EntityPlayer player = event.getEntityPlayer();
-        EnumHand hand = event.getHand();
-        ItemStack held = player.getHeldItem(hand);
 
-        if (!(target instanceof EntityBoat)
-                || !player.isSneaking()
-                || held.isEmpty()
-                || held.getItem() != Items.LEAD) {
+        if (!(target instanceof EntityBoat) || !player.isSneaking()) {
             return;
         }
 
-        // Cancel on both sides so the boat does not mount the player or consume the interaction.
+        // Consume on both sides; mutate the leash only on the authoritative server.
+        event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
-        if (player.world.isRemote) {
-            return;
-        }
-
-        EntityBoat boat = (EntityBoat) target;
-        if (LeadYourBoat.getHolder(boat) != null) {
-            boolean returnLead = LeadYourBoat.didConsumeLead(boat);
-            LeadYourBoat.clearHolder(boat);
-            if (returnLead) {
-                ItemStack returnedLead = new ItemStack(Items.LEAD);
-                if (!player.inventory.addItemStackToInventory(returnedLead)) {
-                    player.dropItem(returnedLead, false);
-                }
-            }
-        } else {
-            boolean consumeLead = !player.capabilities.isCreativeMode;
-            LeadYourBoat.setHolder(boat, player.getUniqueID(), consumeLead);
-            if (consumeLead) {
-                held.shrink(1);
+        if (!player.world.isRemote) {
+            EntityBoat boat = (EntityBoat) target;
+            if (!isDuplicateInteraction(player, boat)) {
+                LeadYourBoat.toggleLeash(boat, player, event.getHand());
             }
         }
+    }
 
-        LeadYourBoat.sync(boat);
+    private static boolean isDuplicateInteraction(EntityPlayer player, EntityBoat boat) {
+        long worldTick = player.world.getTotalWorldTime();
+        LastBoatInteraction previous = LAST_INTERACTIONS.get(player);
+        boolean duplicate = previous != null
+                && previous.boatId.equals(boat.getUniqueID())
+                && worldTick >= previous.worldTick
+                && worldTick - previous.worldTick <= DUPLICATE_INTERACTION_TICKS;
+        if (!duplicate) {
+            LAST_INTERACTIONS.put(player, new LastBoatInteraction(boat.getUniqueID(), worldTick));
+        }
+        return duplicate;
+    }
+
+    private static final class LastBoatInteraction {
+        private final UUID boatId;
+        private final long worldTick;
+
+        private LastBoatInteraction(UUID boatId, long worldTick) {
+            this.boatId = boatId;
+            this.worldTick = worldTick;
+        }
     }
 
     @SubscribeEvent
@@ -85,33 +93,48 @@ public class LeadEvent {
                 continue;
             }
 
-            if (sendPeriodicSync) {
-            	LeadYourBoat.sync(boat);
-            }
-
             EntityPlayerMP holder = ((WorldServer) world).getMinecraftServer()
                     .getPlayerList().getPlayerByUUID(holderId);
             if (holder == null || holder.dimension != boat.dimension) {
+                detachBoat(boat, true);
                 continue;
             }
 
             double dx = holder.posX - boat.posX;
-            double dy = holder.posY + holder.getEyeHeight() * 0.5D - (boat.posY + 0.3D);
+            double dy = holder.posY - boat.posY;
             double dz = holder.posZ - boat.posZ;
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
             if (distance > BREAK_DISTANCE) {
-                boolean returnLead = LeadYourBoat.didConsumeLead(boat);
-                LeadYourBoat.clearHolder(boat);
-                if (returnLead) {
-                    boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
-                }
-                LeadYourBoat.sync(boat);
+                detachBoat(boat, true);
             } else if (distance > SLACK_DISTANCE) {
-                double pull = Math.min(0.12D, (distance - SLACK_DISTANCE) * 0.035D);
-                boat.addVelocity(dx / distance * pull, dy / distance * pull, dz / distance * pull);
+                double nx = dx / distance;
+                double ny = dy / distance;
+                double nz = dz / distance;
+                boat.motionX += nx * Math.abs(nx) * 0.4D;
+                boat.motionY += ny * Math.abs(ny) * 0.4D;
+                boat.motionZ += nz * Math.abs(nz) * 0.4D;
+            }
+
+            if (sendPeriodicSync && LeadYourBoat.getHolder(boat) != null) {
+                LeadYourBoat.sync(boat);
             }
         }
+    }
+
+    private static void detachBoat(EntityBoat boat, boolean playBreakSound) {
+        boolean returnLead = LeadYourBoat.didConsumeLead(boat);
+        if (!LeadYourBoat.clearHolder(boat)) {
+            return;
+        }
+
+        if (returnLead) {
+            boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
+        }
+        if (playBreakSound) {
+            boat.playSound(SoundEvents.ENTITY_LEASHKNOT_BREAK, 1.0F, 1.0F);
+        }
+        LeadYourBoat.sync(boat);
     }
 
     @SubscribeEvent

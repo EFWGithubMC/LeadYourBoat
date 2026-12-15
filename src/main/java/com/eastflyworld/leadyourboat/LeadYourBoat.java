@@ -8,7 +8,12 @@ import com.eastflyworld.leadyourboat.util.events.LeadEvent;
 import com.eastflyworld.leadyourboat.util.handlers.LeadSyncHandler;
 
 import net.minecraft.entity.item.EntityBoat;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
+import net.minecraft.init.Items;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.init.SoundEvents;
+import net.minecraft.util.EnumHand;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.Mod.EventHandler;
@@ -30,6 +35,7 @@ public class LeadYourBoat {
 	
     private static final String HOLDER_KEY = MODID + ":holder";
     private static final String CONSUMED_LEAD_KEY = MODID + ":consumed_lead";
+    private static final String SYNC_REVISION_KEY = MODID + ":sync_revision";
     public static SimpleNetworkWrapper NETWORK;
 	
     @SidedProxy(
@@ -76,17 +82,55 @@ public class LeadYourBoat {
         return boat.getEntityData().getBoolean(CONSUMED_LEAD_KEY);
     }
 
-    public static void clearHolder(EntityBoat boat) {
+    public static boolean clearHolder(EntityBoat boat) {
+        boolean wasLeashed = getHolder(boat) != null;
         boat.getEntityData().removeTag(HOLDER_KEY);
         boat.getEntityData().removeTag(CONSUMED_LEAD_KEY);
+        return wasLeashed;
+    }
+
+    public static boolean toggleLeash(EntityBoat boat, EntityPlayer player, EnumHand hand) {
+        UUID holder = getHolder(boat);
+        if (holder == null) {
+            ItemStack held = player.getHeldItem(hand);
+            if (held.isEmpty() || held.getItem() != Items.LEAD) {
+                return false;
+            }
+
+            boolean consumeLead = !player.capabilities.isCreativeMode;
+            boat.getEntityData().setUniqueId(HOLDER_KEY, player.getUniqueID());
+            boat.getEntityData().setBoolean(CONSUMED_LEAD_KEY, consumeLead);
+            if (consumeLead) {
+                held.shrink(1);
+            }
+            boat.playSound(SoundEvents.ENTITY_LEASHKNOT_PLACE, 1.0F, 1.0F);
+        } else {
+            if (!holder.equals(player.getUniqueID())) {
+                return false;
+            }
+
+            boolean returnLead = didConsumeLead(boat);
+            clearHolder(boat);
+            if (returnLead) {
+                boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
+            }
+            boat.playSound(SoundEvents.ENTITY_LEASHKNOT_BREAK, 1.0F, 1.0F);
+        }
+
+        sync(boat);
+        return true;
     }
 
     public static void sync(EntityBoat boat) {
+        NBTTagCompound data = boat.getEntityData();
+        long revision = data.getLong(SYNC_REVISION_KEY) + 1L;
+        data.setLong(SYNC_REVISION_KEY, revision);
         UUID holder = getHolder(boat);
         LeadSyncMessage message = new LeadSyncMessage(
                 boat.dimension,
                 boat.getUniqueID(),
-                holder
+                holder,
+                revision
         );
         for (net.minecraft.entity.player.EntityPlayer player : boat.world.playerEntities) {
             if (player instanceof net.minecraft.entity.player.EntityPlayerMP) {
