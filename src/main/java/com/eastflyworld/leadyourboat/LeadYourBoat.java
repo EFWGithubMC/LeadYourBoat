@@ -178,9 +178,6 @@ public class LeadYourBoat {
             boat.motionZ += nz * Math.abs(nz) * 0.4D;
         }
 
-        if (boat.world.getTotalWorldTime() % 20L == 0L) {
-            sync(boat);
-        }
     }
 
     private static void breakLeash(EntityBoat boat) {

@@ -77,8 +77,6 @@ public class LeadEvent {
                         boat.getUniqueID()
                 ));
             }
-        } else {
-            LeadYourBoat.destroyLeash(boat, event.getEntityPlayer());
         }
     }
 
