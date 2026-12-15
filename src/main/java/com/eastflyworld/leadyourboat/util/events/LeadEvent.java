@@ -7,8 +7,22 @@ import net.minecraft.entity.item.EntityBoat;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 public class LeadEvent {
+    @SubscribeEvent
+    public void onWorldTick(TickEvent.WorldTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.world.isRemote) {
+            return;
+        }
+
+        for (Entity entity : event.world.loadedEntityList) {
+            if (entity instanceof EntityBoat) {
+                LeadYourBoat.tickLeash((EntityBoat) entity);
+            }
+        }
+    }
+
     @SubscribeEvent
     public void onEntityJoinWorld(EntityJoinWorldEvent event) {
         if (event.getWorld().isRemote) {

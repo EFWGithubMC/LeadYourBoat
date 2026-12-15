@@ -5,8 +5,7 @@
   "compatibilityLevel": "JAVA_8",
   "refmap": "mixins.leadyourboat.refmap.json",
   "mixins": [
-    "EntityBoatMixin",
-    "EntityLeashPersistenceMixin"
+    "EntityLeashMixin"
   ],
   "injectors": {
     "defaultRequire": 1
