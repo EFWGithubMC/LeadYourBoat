@@ -32,8 +32,7 @@ public class LeadDestroyerHandler implements IMessageHandler<LeadDestroyerMessag
                     return;
                 }
 
-                if (!LeadYourBoat.destroyLeash(boat, player)
-                        && player.getUniqueID().equals(LeadYourBoat.getHolder(boat))) {
+                if (!LeadYourBoat.destroyLeash(boat, player)) {
                     LeadYourBoat.sync(boat);
                 }
             }

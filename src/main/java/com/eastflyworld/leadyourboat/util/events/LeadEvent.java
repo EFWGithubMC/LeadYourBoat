@@ -38,22 +38,12 @@ public class LeadEvent {
         event.setCanceled(true);
         EntityBoat boat = (EntityBoat) target;
         if (event.getEntityPlayer().world.isRemote) {
-            UUID clientHolder = LeadStateHandler.getHolder(boat.getUniqueID());
-            if (event.getEntityPlayer().getUniqueID().equals(clientHolder)
-                    && LeadStateHandler.requestDetach(boat.getUniqueID())) {
-                LeadYourBoat.NETWORK.sendToServer(new LeadDestroyerMessage(
-                        boat.dimension,
-                        boat.getEntityId(),
-                        boat.getUniqueID()
-                ));
-            }
             return;
         }
 
-        if (LeadYourBoat.getHolder(boat) != null) {
-            return;
+        if (LeadYourBoat.getHolder(boat) == null) {
+            LeadYourBoat.toggleLeash(boat, event.getEntityPlayer(), event.getHand());
         }
-        LeadYourBoat.toggleLeash(boat, event.getEntityPlayer(), event.getHand());
     }
 
     @SubscribeEvent
@@ -65,6 +55,10 @@ public class LeadEvent {
         EntityBoat boat = (EntityBoat) event.getTarget();
         UUID holder;
         if (event.getEntityPlayer().world.isRemote) {
+            if (LeadStateHandler.isDetachPending(boat.getUniqueID())) {
+                event.setCanceled(true);
+                return;
+            }
             holder = LeadStateHandler.getHolder(boat.getUniqueID());
         } else {
             holder = LeadYourBoat.getHolder(boat);
