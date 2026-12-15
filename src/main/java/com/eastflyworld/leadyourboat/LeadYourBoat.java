@@ -112,6 +112,10 @@ public class LeadYourBoat {
             return false;
         }
 
+        boat.motionX = 0.0D;
+        boat.motionY = 0.0D;
+        boat.motionZ = 0.0D;
+        boat.velocityChanged = true;
         if (returnLead) {
             boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
         }
@@ -185,6 +189,10 @@ public class LeadYourBoat {
             return;
         }
 
+        boat.motionX = 0.0D;
+        boat.motionY = 0.0D;
+        boat.motionZ = 0.0D;
+        boat.velocityChanged = true;
         if (returnLead) {
             boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
         }

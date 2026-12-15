@@ -6,6 +6,7 @@ import java.util.UUID;
 
 public final class LeadStateHandler {
     private static final Map<UUID, LeashState> LEASHES = new HashMap<UUID, LeashState>();
+    private static final Map<UUID, Long> PENDING_DETACH = new HashMap<UUID, Long>();
 
     private LeadStateHandler() {
     }
@@ -15,16 +16,37 @@ public final class LeadStateHandler {
         if (current != null && revision <= current.revision) {
             return;
         }
+        Long pendingRevision = PENDING_DETACH.get(boatId);
+        if (pendingRevision != null && revision <= pendingRevision.longValue()) {
+            return;
+        }
+        PENDING_DETACH.remove(boatId);
         LEASHES.put(boatId, new LeashState(holderId, revision));
     }
 
     public static UUID getHolder(UUID boatId) {
+        if (PENDING_DETACH.containsKey(boatId)) {
+            return null;
+        }
         LeashState state = LEASHES.get(boatId);
         return state == null ? null : state.holderId;
     }
 
+    public static boolean requestDetach(UUID boatId) {
+        if (PENDING_DETACH.containsKey(boatId)) {
+            return false;
+        }
+        LeashState state = LEASHES.get(boatId);
+        if (state == null || state.holderId == null) {
+            return false;
+        }
+        PENDING_DETACH.put(boatId, state.revision);
+        return true;
+    }
+
     public static void clear() {
         LEASHES.clear();
+        PENDING_DETACH.clear();
     }
 
     private static final class LeashState {

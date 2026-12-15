@@ -1,5 +1,7 @@
 package com.eastflyworld.leadyourboat.util.events;
 
+import java.util.UUID;
+
 import com.eastflyworld.leadyourboat.LeadYourBoat;
 import com.eastflyworld.leadyourboat.util.LeadDestroyerMessage;
 import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
@@ -35,8 +37,9 @@ public class LeadEvent {
         event.setCanceled(true);
         EntityBoat boat = (EntityBoat) target;
         if (event.getEntityPlayer().world.isRemote) {
-            if (event.getEntityPlayer().getUniqueID().equals(
-                    LeadStateHandler.getHolder(boat.getUniqueID()))) {
+            UUID clientHolder = LeadStateHandler.getHolder(boat.getUniqueID());
+            if (event.getEntityPlayer().getUniqueID().equals(clientHolder)
+                    && LeadStateHandler.requestDetach(boat.getUniqueID())) {
                 LeadYourBoat.NETWORK.sendToServer(new LeadDestroyerMessage(
                         boat.dimension,
                         boat.getEntityId(),
