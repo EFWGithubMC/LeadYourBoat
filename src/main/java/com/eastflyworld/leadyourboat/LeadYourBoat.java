@@ -4,7 +4,9 @@ import java.util.UUID;
 
 import com.eastflyworld.leadyourboat.proxy.CommonProxy;
 import com.eastflyworld.leadyourboat.util.LeadSyncMessage;
+import com.eastflyworld.leadyourboat.util.LeadDestroyerMessage;
 import com.eastflyworld.leadyourboat.util.events.LeadEvent;
+import com.eastflyworld.leadyourboat.util.handlers.LeadDestroyerHandler;
 import com.eastflyworld.leadyourboat.util.handlers.LeadSyncHandler;
 
 import net.minecraft.entity.item.EntityBoat;
@@ -55,6 +57,7 @@ public class LeadYourBoat {
 	public void preInit(FMLPreInitializationEvent event) {
         NETWORK = NetworkRegistry.INSTANCE.newSimpleChannel(MODID);
         NETWORK.registerMessage(LeadSyncHandler.class, LeadSyncMessage.class, 0, Side.CLIENT);
+        NETWORK.registerMessage(LeadDestroyerHandler.class, LeadDestroyerMessage.class, 1, Side.SERVER);
 
         MinecraftForge.EVENT_BUS.register(new LeadEvent());
         proxy.preInit();
@@ -98,6 +101,25 @@ public class LeadYourBoat {
         return wasLeashed;
     }
 
+    public static boolean destroyLeash(EntityBoat boat, EntityPlayer player) {
+        UUID holder = getHolder(boat);
+        if (holder == null || !holder.equals(player.getUniqueID())) {
+            return false;
+        }
+
+        boolean returnLead = didConsumeLead(boat);
+        if (!clearHolder(boat)) {
+            return false;
+        }
+
+        if (returnLead) {
+            boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
+        }
+        boat.playSound(SoundEvents.ENTITY_LEASHKNOT_BREAK, 1.0F, 1.0F);
+        sync(boat);
+        return true;
+    }
+
     public static boolean toggleLeash(EntityBoat boat, EntityPlayer player, EnumHand hand) {
         UUID holder = getHolder(boat);
         if (holder == null) {
@@ -113,16 +135,7 @@ public class LeadYourBoat {
             }
             boat.playSound(SoundEvents.ENTITY_LEASHKNOT_PLACE, 1.0F, 1.0F);
         } else {
-            if (!holder.equals(player.getUniqueID())) {
-                return false;
-            }
-
-            boolean returnLead = didConsumeLead(boat);
-            clearHolder(boat);
-            if (returnLead) {
-                boat.entityDropItem(new ItemStack(Items.LEAD), 0.0F);
-            }
-            boat.playSound(SoundEvents.ENTITY_LEASHKNOT_BREAK, 1.0F, 1.0F);
+            return destroyLeash(boat, player);
         }
 
         sync(boat);

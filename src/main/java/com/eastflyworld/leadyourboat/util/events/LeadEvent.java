@@ -1,6 +1,7 @@
 package com.eastflyworld.leadyourboat.util.events;
 
 import com.eastflyworld.leadyourboat.LeadYourBoat;
+import com.eastflyworld.leadyourboat.util.LeadDestroyerMessage;
 import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
@@ -32,8 +33,23 @@ public class LeadEvent {
 
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
-        if (!event.getEntityPlayer().world.isRemote) {
-            LeadYourBoat.toggleLeash((EntityBoat) target, event.getEntityPlayer(), event.getHand());
+        EntityBoat boat = (EntityBoat) target;
+        if (event.getEntityPlayer().world.isRemote) {
+            if (event.getEntityPlayer().getUniqueID().equals(
+                    LeadStateHandler.getHolder(boat.getUniqueID()))) {
+                LeadYourBoat.NETWORK.sendToServer(new LeadDestroyerMessage(
+                        boat.dimension,
+                        boat.getEntityId(),
+                        boat.getUniqueID()
+                ));
+            }
+            return;
+        }
+
+        if (LeadYourBoat.getHolder(boat) != null) {
+            LeadYourBoat.destroyLeash(boat, event.getEntityPlayer());
+        } else {
+            LeadYourBoat.toggleLeash(boat, event.getEntityPlayer(), event.getHand());
         }
     }
 
