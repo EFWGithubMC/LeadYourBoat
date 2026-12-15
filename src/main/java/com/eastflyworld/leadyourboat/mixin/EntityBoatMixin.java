@@ -3,6 +3,7 @@ package com.eastflyworld.leadyourboat.mixin;
 import java.util.UUID;
 
 import com.eastflyworld.leadyourboat.LeadYourBoat;
+import com.eastflyworld.leadyourboat.api.ILeashableBoat;
 import net.minecraft.entity.item.EntityBoat;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.EnumHand;

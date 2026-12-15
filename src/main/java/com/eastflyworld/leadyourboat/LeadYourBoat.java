@@ -2,7 +2,7 @@ package com.eastflyworld.leadyourboat;
 
 import java.util.UUID;
 
-import com.eastflyworld.leadyourboat.mixin.ILeashableBoat;
+import com.eastflyworld.leadyourboat.api.ILeashableBoat;
 import com.eastflyworld.leadyourboat.proxy.CommonProxy;
 import com.eastflyworld.leadyourboat.util.LeadSyncMessage;
 import com.eastflyworld.leadyourboat.util.events.LeadEvent;

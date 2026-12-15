@@ -1,4 +1,4 @@
-package com.eastflyworld.leadyourboat.mixin;
+package com.eastflyworld.leadyourboat.api;
 
 import java.util.UUID;
 

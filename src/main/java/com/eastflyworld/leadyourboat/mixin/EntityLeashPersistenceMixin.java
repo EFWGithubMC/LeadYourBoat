@@ -2,6 +2,7 @@ package com.eastflyworld.leadyourboat.mixin;
 
 import java.util.UUID;
 
+import com.eastflyworld.leadyourboat.api.ILeashableBoat;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
 import net.minecraft.nbt.NBTTagCompound;

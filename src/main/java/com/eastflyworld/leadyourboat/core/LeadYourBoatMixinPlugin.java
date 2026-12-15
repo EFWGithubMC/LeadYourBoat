@@ -1,4 +1,4 @@
-package com.eastflyworld.leadyourboat.mixin;
+package com.eastflyworld.leadyourboat.core;
 
 import java.util.Collections;
 import java.util.List;
