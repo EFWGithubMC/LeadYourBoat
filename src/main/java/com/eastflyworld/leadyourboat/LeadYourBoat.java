@@ -3,8 +3,6 @@ package com.eastflyworld.leadyourboat;
 import java.util.UUID;
 
 import com.eastflyworld.leadyourboat.proxy.CommonProxy;
-import com.eastflyworld.leadyourboat.util.BoatLeashActionHandler;
-import com.eastflyworld.leadyourboat.util.BoatLeashActionMessage;
 import com.eastflyworld.leadyourboat.util.LeadSyncMessage;
 import com.eastflyworld.leadyourboat.util.events.LeadEvent;
 import com.eastflyworld.leadyourboat.util.handlers.LeadSyncHandler;
@@ -50,7 +48,6 @@ public class LeadYourBoat {
 	public void preInit(FMLPreInitializationEvent event) {
         NETWORK = NetworkRegistry.INSTANCE.newSimpleChannel(MODID);
         NETWORK.registerMessage(LeadSyncHandler.class, LeadSyncMessage.class, 0, Side.CLIENT);
-        NETWORK.registerMessage(BoatLeashActionHandler.class, BoatLeashActionMessage.class, 1, Side.SERVER);
 
         MinecraftForge.EVENT_BUS.register(new LeadEvent());
         proxy.preInit();

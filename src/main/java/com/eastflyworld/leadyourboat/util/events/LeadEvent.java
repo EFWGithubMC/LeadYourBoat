@@ -1,9 +1,10 @@
 package com.eastflyworld.leadyourboat.util.events;
 
+import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 import com.eastflyworld.leadyourboat.LeadYourBoat;
-import com.eastflyworld.leadyourboat.util.BoatLeashActionMessage;
 import com.eastflyworld.leadyourboat.util.handlers.LeadStateHandler;
 
 import net.minecraft.entity.Entity;
@@ -14,7 +15,6 @@ import net.minecraft.init.Items;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumActionResult;
-import net.minecraft.util.EnumHand;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
@@ -26,23 +26,50 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 public class LeadEvent {
     private static final double SLACK_DISTANCE = 6.0D;
     private static final double BREAK_DISTANCE = 10.0D;
+    private static final long DUPLICATE_INTERACTION_TICKS = 3L;
+    private static final Map<EntityPlayer, LastBoatInteraction> LAST_INTERACTIONS =
+            new WeakHashMap<EntityPlayer, LastBoatInteraction>();
 
     @SubscribeEvent
     public void onBoatInteract(PlayerInteractEvent.EntityInteract event) {
         Entity target = event.getTarget();
         EntityPlayer player = event.getEntityPlayer();
-        EnumHand hand = event.getHand();
 
         if (!(target instanceof EntityBoat) || !player.isSneaking()) {
             return;
         }
 
-        EntityBoat boat = (EntityBoat) target;
-        // Always send the sneaking boat interaction to the server; it decides whether to attach or release.
+        // Consume on both sides; mutate the leash only on the authoritative server.
         event.setCancellationResult(EnumActionResult.SUCCESS);
         event.setCanceled(true);
-        if (player.world.isRemote) {
-            LeadYourBoat.NETWORK.sendToServer(new BoatLeashActionMessage(boat.getEntityId(), hand));
+        if (!player.world.isRemote) {
+            EntityBoat boat = (EntityBoat) target;
+            if (!isDuplicateInteraction(player, boat)) {
+                LeadYourBoat.toggleLeash(boat, player, event.getHand());
+            }
+        }
+    }
+
+    private static boolean isDuplicateInteraction(EntityPlayer player, EntityBoat boat) {
+        long worldTick = player.world.getTotalWorldTime();
+        LastBoatInteraction previous = LAST_INTERACTIONS.get(player);
+        boolean duplicate = previous != null
+                && previous.boatId.equals(boat.getUniqueID())
+                && worldTick >= previous.worldTick
+                && worldTick - previous.worldTick <= DUPLICATE_INTERACTION_TICKS;
+        if (!duplicate) {
+            LAST_INTERACTIONS.put(player, new LastBoatInteraction(boat.getUniqueID(), worldTick));
+        }
+        return duplicate;
+    }
+
+    private static final class LastBoatInteraction {
+        private final UUID boatId;
+        private final long worldTick;
+
+        private LastBoatInteraction(UUID boatId, long worldTick) {
+            this.boatId = boatId;
+            this.worldTick = worldTick;
         }
     }
 
