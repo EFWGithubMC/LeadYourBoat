@@ -65,12 +65,13 @@ public abstract class EntityLeashMixin implements ILeashableBoat {
     @Inject(method = "processInitialInteract", at = @At("HEAD"), cancellable = true)
     private void leadYourBoat$handleLeashInteraction(EntityPlayer player, EnumHand hand,
                                                       CallbackInfoReturnable<Boolean> callback) {
-        if (!(this instanceof EntityBoat) || !player.isSneaking()) {
+        Entity entity = (Entity) (Object) this;
+        if (!(entity instanceof EntityBoat) || !player.isSneaking()) {
             return;
         }
 
         if (!player.world.isRemote) {
-            LeadYourBoat.toggleLeash((EntityBoat) (Object) this, player, hand);
+            LeadYourBoat.toggleLeash((EntityBoat) entity, player, hand);
         }
         callback.setReturnValue(Boolean.TRUE);
     }
