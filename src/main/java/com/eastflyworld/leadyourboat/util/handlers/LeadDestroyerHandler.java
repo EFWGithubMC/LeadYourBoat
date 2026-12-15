@@ -17,8 +17,7 @@ public class LeadDestroyerHandler implements IMessageHandler<LeadDestroyerMessag
             @Override
             public void run() {
                 if (!player.isEntityAlive()
-                        || player.dimension != message.getDimension()
-                        || !player.isSneaking()) {
+                        || player.dimension != message.getDimension()) {
                     return;
                 }
 

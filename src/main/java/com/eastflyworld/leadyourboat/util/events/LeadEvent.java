@@ -9,6 +9,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityBoat;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.EntityJoinWorldEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.WorldEvent;
@@ -50,9 +51,40 @@ public class LeadEvent {
         }
 
         if (LeadYourBoat.getHolder(boat) != null) {
-            LeadYourBoat.destroyLeash(boat, event.getEntityPlayer());
+            return;
+        }
+        LeadYourBoat.toggleLeash(boat, event.getEntityPlayer(), event.getHand());
+    }
+
+    @SubscribeEvent
+    public void onLeashedBoatAttack(AttackEntityEvent event) {
+        if (!(event.getTarget() instanceof EntityBoat)) {
+            return;
+        }
+
+        EntityBoat boat = (EntityBoat) event.getTarget();
+        UUID holder;
+        if (event.getEntityPlayer().world.isRemote) {
+            holder = LeadStateHandler.getHolder(boat.getUniqueID());
         } else {
-            LeadYourBoat.toggleLeash(boat, event.getEntityPlayer(), event.getHand());
+            holder = LeadYourBoat.getHolder(boat);
+        }
+
+        if (holder == null || !holder.equals(event.getEntityPlayer().getUniqueID())) {
+            return;
+        }
+
+        event.setCanceled(true);
+        if (event.getEntityPlayer().world.isRemote) {
+            if (LeadStateHandler.requestDetach(boat.getUniqueID())) {
+                LeadYourBoat.NETWORK.sendToServer(new LeadDestroyerMessage(
+                        boat.dimension,
+                        boat.getEntityId(),
+                        boat.getUniqueID()
+                ));
+            }
+        } else {
+            LeadYourBoat.destroyLeash(boat, event.getEntityPlayer());
         }
     }
 
